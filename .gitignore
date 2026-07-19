@@ -1,0 +1,19 @@
+﻿# Build artifacts
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+
+# Virtualenv used for building
+build_env/
+
+# Extraction / decompile scratch
+_extract/
+
+# Legacy binary kept for local rollback only
+DDS2Img.original.exe
+
+# OS
+Thumbs.db
+.DS_Store
