@@ -51,11 +51,14 @@ def collect_files(paths: list[Path], recursive: bool) -> list[tuple[Path, Path]]
 def resolve_output(
     src_file: Path,
     src_root: Path,
-    out_dir: Path,
+    out_dir: Path | None,
     fmt: str,
     keep_tree: bool,
 ) -> Path:
     ext = fmt.lower()
+    # 未指定输出目录时，输出到源文件所在目录（就地转换）
+    if out_dir is None:
+        return src_file.with_suffix(f".{ext}")
     if keep_tree:
         try:
             rel = src_file.relative_to(src_root)
@@ -242,7 +245,7 @@ class App:
         ttk.Checkbutton(opt, text="覆盖已存在文件", variable=self.overwrite_var).grid(row=1, column=6, sticky=W, padx=6, pady=4)
 
         # 输出目录
-        out_frame = ttk.LabelFrame(self.root, text="输出目录 (可拖入文件夹)")
+        out_frame = ttk.LabelFrame(self.root, text="输出目录 (留空则输出到源文件所在目录, 可拖入文件夹)")
         out_frame.grid(row=3, column=0, sticky=E + W, padx=8, pady=4)
         out_frame.columnconfigure(0, weight=1)
         self.out_var = StringVar(value="")
@@ -372,11 +375,7 @@ class App:
                 elif kind == "done":
                     self.run_btn.configure(state="normal")
                     self.cancel_btn.configure(state="disabled")
-                    ok, fail, skip = payload  # type: ignore[misc]
-                    messagebox.showinfo(
-                        "完成",
-                        f"成功 {ok} · 失败 {fail} · 跳过 {skip}",
-                    )
+                    # 完成后不再弹窗，结果已在日志中体现
         except queue.Empty:
             pass
         self.root.after(80, self._drain_queue)
@@ -388,15 +387,16 @@ class App:
             messagebox.showwarning("提示", "请先添加要转换的 DDS 文件或文件夹")
             return
         out_dir = self.out_var.get().strip()
-        if not out_dir:
-            messagebox.showwarning("提示", "请选择输出目录")
-            return
-        out_path = Path(out_dir)
-        try:
-            out_path.mkdir(parents=True, exist_ok=True)
-        except OSError as e:
-            messagebox.showerror("错误", f"无法创建输出目录: {e}")
-            return
+        # 输出目录留空时，默认输出到每个源文件所在目录
+        if out_dir:
+            out_path: Path | None = Path(out_dir)
+            try:
+                out_path.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                messagebox.showerror("错误", f"无法创建输出目录: {e}")
+                return
+        else:
+            out_path = None
 
         self.cancel_flag.clear()
         self.run_btn.configure(state="disabled")
@@ -427,7 +427,7 @@ class App:
     def _run(
         self,
         inputs: list[Path],
-        out: Path,
+        out: Path | None,
         fmt: str,
         quality: int,
         rotate: int,
@@ -453,7 +453,8 @@ class App:
         if flip_v:
             transform_note.append("垂直翻转")
         note = ("; 变换: " + ", ".join(transform_note)) if transform_note else ""
-        self._log("INFO", f"共 {total} 个文件, 开始转换{note}…")
+        dst_note = "输出到源文件所在目录" if out is None else f"输出到 {out}"
+        self._log("INFO", f"共 {total} 个文件, {dst_note}, 开始转换{note}…")
 
         ok = fail = skip = 0
         for idx, (src, root) in enumerate(files, 1):
